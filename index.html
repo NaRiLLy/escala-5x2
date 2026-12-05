@@ -124,12 +124,27 @@ details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{paddin
 </main>
 <script>
 const $=id=>document.getElementById(id);
+// Onde o campo de data não tem calendário (como no programa para Windows), a data é digitada e mostrada como dd/mm/aaaa.
+(function(){const t=document.createElement('input');t.type='date';if(t.type==='date')return;
+ const P=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');if(!P||!P.get)return;
+ const z=n=>String(n).padStart(2,'0');
+ const br=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');return m?m[3]+'/'+m[2]+'/'+m[1]:String(v||'')};
+ const iso=v=>{if(/^\d{4}-\d{2}-\d{2}$/.test(v||''))return v;const m=/^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2}|\d{4})\s*$/.exec(v||'');if(!m)return'';
+  const d=+m[1],mo=+m[2],y=m[3].length===2?2000+ +m[3]:+m[3],x=new Date(Date.UTC(y,mo-1,d));
+  return x.getUTCFullYear()===y&&x.getUTCMonth()===mo-1&&x.getUTCDate()===d?y+'-'+z(mo)+'-'+z(d):''};
+ const fix=el=>{if(el.dataset.dt)return;el.dataset.dt='1';
+  if(el.getAttribute('type')==='time'){el.placeholder='hh:mm';el.maxLength=5;el.style.width='5.5em';return}
+  const v=P.get.call(el);el.placeholder='dd/mm/aaaa';el.maxLength=10;el.style.width='8.5em';
+  Object.defineProperty(el,'value',{configurable:true,get(){return iso(P.get.call(this))},set(x){P.set.call(this,br(x))}});
+  P.set.call(el,br(v))};
+ const all=()=>document.querySelectorAll('input[type=date],input[type=time]').forEach(fix);
+ all();new MutationObserver(all).observe(document.body,{childList:true,subtree:true})})();
 const SET=['Açougue','Padaria','Hortifrúti','Balconista','Caixa','Reposição','Limpeza'];
 let S={emps:[],min:{},fase:42,ini:'2026-12-21',seed:1,modo:'eq',dias:35,domf:4,hide:false};
-try{Object.assign(S,JSON.parse(localStorage.getItem('esc5x2')||'{}'))}catch(e){}
+try{Object.assign(S,JSON.parse(window.__dadosJava||localStorage.getItem('esc5x2')||'{}'))}catch(e){}
 SET.forEach(s=>{if(S.min[s]==null)S.min[s]=2});
 S.emps.forEach(e=>{if(!SET.includes(e.setor))e.setor='Balconista'});
-const save=()=>{try{localStorage.setItem('esc5x2',JSON.stringify(S))}catch(e){}};
+const save=()=>{const j=JSON.stringify(S);try{localStorage.setItem('esc5x2',j)}catch(e){}try{if(window.javaApp)javaApp.salvarDados(j)}catch(e){}};
 let N=35;const D=864e5,WD=['seg','ter','qua','qui','sex','sáb','dom'];
 const T=s=>{const[a,b,c]=s.split('-').map(Number);return Date.UTC(a,b-1,c)};
 const p2=n=>String(n).padStart(2,'0');
@@ -297,7 +312,12 @@ function wr(t){const wb=XLSX.utils.book_new();
   ws['!freeze']={xSplit:2,ySplit:5};
   XLSX.utils.book_append_sheet(wb,ws,s.slice(0,28))});
  dl(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'escala-folga-5x2.xlsx')}
-function baixar(){const t=tab();if(!t.secs.length)return;if(window.XLSX)return wr(t);
+function imp(t){const r=t.r,iso=d=>new Date(d).toISOString().slice(0,10);
+ return{dias:r.days.map(iso),fase:S.fase,domf:+S.domf||4,
+  horarios:HOR().map(h=>({id:h.id,nome:h.nome,ini:h.ini,int:h.int,pausa:Math.round(+h.pausa||0),fim:h.fim})),
+  setores:t.secs.map(s=>({nome:s,blocos:HOR().map(h=>({horario:h.id,minimo:mnOf(s,h.id),preciso:nec(s,h.id),
+   funcionarios:S.emps.filter(e=>e.setor===s&&e.turno===h.id).sort((a,b)=>a.nome.localeCompare(b.nome)).map(e=>({nome:e.nome,sexo:e.sexo,dias:r.res[e.id].join('')}))}))}))}}
+function baixar(){const t=tab();if(!t.secs.length)return;if(window.javaApp)return javaApp.exportar(JSON.stringify(imp(t)));if(window.XLSX)return wr(t);
  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>{try{wr(t)}catch(e){csv(t)}};s.onerror=()=>csv(t);document.head.appendChild(s)}
 function montar(){PREV=null;S.seed=Date.now()%2147483647;S.modo=$('modo').value;save();render()}
 let WK=0;function sem(d){WK=Math.max(0,Math.min(N/7-1,WK+d));rScale()}
