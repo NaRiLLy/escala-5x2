@@ -15,9 +15,12 @@ Aplicativo web e planilha para montar a escala de folgas de um mercado na jornad
 
 - **Escala** — montagem automática das folgas por setor e por turno, uma semana por vez,
   com contagem de quantas pessoas estão em serviço em cada dia.
-- **Funcionários** — cadastro com setor, sexo, turno, admissão, folga fixa, hora extra e férias.
+- **Funcionários** — cadastro com setor, sexo, horário, admissão, folga fixa, hora extra e férias.
   O período aquisitivo de férias é calculado a partir da data de admissão.
-- **Quantos preciso?** — mínimo de pessoas por turno em cada setor e quantas faltam.
+- **Horários** — tabela de horários da loja, editável. Entrada, início e duração do intervalo e
+  saída de cada horário, com as horas por dia e na semana calculadas e conferidas contra a lei.
+  Dá para criar outros horários, como um intermediário, e vincular cada funcionário a um deles.
+- **Quantos preciso?** — mínimo de pessoas por setor e horário e quantas faltam.
 - **Exportação** — gera um arquivo Excel no mesmo layout dos modelos do mercado,
   uma aba por setor, com X marcando as folgas.
 
@@ -27,9 +30,14 @@ Açougue, Padaria, Hortifrúti, Balconista, Caixa, Reposição e Limpeza.
 
 ### Horários
 
-- Manhã: 06:30 às 15:54
-- Tarde: 11:36 às 21:00
-- 1 hora de intervalo, escalonado em dois horários para o setor não ficar descoberto.
+Dois horários vêm calculados a partir da jornada semanal:
+
+- Manhã: 06:30 às 15:54, intervalo das 10:30 às 11:30
+- Tarde: 11:36 às 21:00, intervalo das 15:36 às 16:36
+
+Ambos podem ser alterados na aba Horários, e outros podem ser criados. Cada alteração é
+conferida contra o limite semanal, o intervalo mínimo, as 11 h entre jornadas e a faixa
+de funcionamento da loja.
 
 ## Regras trabalhistas aplicadas
 
