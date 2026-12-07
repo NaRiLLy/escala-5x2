@@ -58,25 +58,40 @@ Confirme com o contador ou o sindicato antes de aplicar a escala.
 
 ## Como usar
 
-Abra `index.html` no navegador. Para começar com dados de exemplo, use o botão
-"Carregar 50 funcionários de teste" na aba Funcionários.
+Abra `index.html` no navegador (ou o programa para Windows, abaixo). Na primeira vez ele
+abre vazio, com os passos para montar a primeira escala:
+
+1. Confira a jornada e a data de início em **Configurações**.
+2. Confira os horários da loja na aba **Horários**.
+3. Cadastre os funcionários na aba **Funcionários**: nome, setor, sexo e data de admissão.
+4. Volte para a aba **Escala**. A escala é montada sozinha, e o botão
+   **Gerar planilha para imprimir** prepara a folha para imprimir.
+
+Remover um funcionário, ou todos de uma vez, pede confirmação. Se ainda houver os
+50 funcionários de exemplo de uma versão de teste (cadastrados com o antigo botão
+"Carregar 50 funcionários de teste", que saiu), aparece um aviso com o botão para removê-los.
 
 ## Programa para Windows
 
 A pasta `desktop/` transforma o aplicativo num programa Java para Windows. É o mesmo
-`index.html`, aberto numa janela própria, sem navegador e sem internet.
+`index.html`, aberto numa janela própria, sem navegador. A internet só é usada para ver se
+há versão nova.
 
 ### Baixar e abrir
 
-1. No GitHub, abra a aba **Actions**, entre na execução mais recente de
-   **Programa para Windows** e baixe o arquivo **Escala-5x2-Windows** (o download pede login
-   no GitHub e fica disponível por 90 dias; para gerar de novo, use **Run workflow**).
-2. Descompacte o arquivo em qualquer pasta, por exemplo em `Documentos`.
-3. Abra a pasta `Escala 5x2` e dê dois cliques em **`Escala 5x2.exe`**. O Java já vem dentro
-   da pasta, não é preciso instalar nada.
+Quando houver uma versão publicada (veja [Publicar uma versão nova](#publicar-uma-versão-nova)),
+ela fica na página **Releases** do repositório de downloads:
 
-Quando o WiX está disponível no GitHub, a mesma execução também gera
-**Escala-5x2-Instalador**, um instalador que cria atalhos na área de trabalho e no menu Iniciar.
+- **Escala-5x2-X.Y.Z-Instalador.exe**: instala com atalhos na área de trabalho e no menu
+  Iniciar. Para atualizar, basta instalar a versão nova por cima; os dados continuam.
+- **Escala-5x2-X.Y.Z-Windows.zip**: sem instalar. Descompacte em qualquer pasta, abra a pasta
+  `Escala 5x2` e dê dois cliques em **`Escala 5x2.exe`**.
+
+O Java já vem dentro do programa, não é preciso instalar nada.
+
+Cada alteração no código também gera o programa na aba **Actions** do GitHub, na execução
+mais recente de **Programa para Windows**: arquivos **Escala-5x2-Windows** e
+**Escala-5x2-Instalador** (o download pede login no GitHub e fica disponível por 90 dias).
 
 ### Imprimir a escala
 
@@ -92,13 +107,77 @@ A planilha vai dentro do programa. Para mudar o layout impresso, altere
 
 ### Onde ficam os dados
 
-Em `%APPDATA%\Escala 5x2\escala-dados.json`, gravado a cada alteração. Na abertura,
-o programa guarda uma cópia em `escala-dados.copia.json`.
+Tudo o que é cadastrado (funcionários, horários, configurações) fica num arquivo só,
+`%APPDATA%\Escala 5x2\escala-dados.json`, gravado sozinho a cada alteração. O quadro
+**Dados e cópias de segurança**, na tela principal, mostra a pasta e a hora do último
+salvamento.
+
+- **Cópias automáticas**, na pasta `copias`: a primeira alteração de cada dia guarda como
+  estavam os dados antes dela, e "Remover todos" e "Restaurar uma cópia" guardam uma cópia
+  antes de mexer. Ficam as 30 mais recentes.
+- **Salvar uma cópia em outro lugar**: grava os dados onde você escolher, como um pen drive
+  ou outro computador.
+- **Restaurar uma cópia**: volta os dados de uma cópia (automática ou salva em outro lugar).
+- **Abrir a pasta dos dados**: abre a pasta no Explorer.
+- A gravação é feita num arquivo temporário e trocada de uma vez, então uma queda de energia
+  não deixa o arquivo pela metade. Se mesmo assim ele estiver estragado, o programa o guarda
+  como `escala-dados.com-erro-....json` e abre vazio; as cópias continuam na pasta `copias`.
+
+Por que um arquivo e não um banco de dados: os dados da escala são um documento só, pequeno
+(algumas dezenas de KB mesmo com centenas de funcionários), lido inteiro ao abrir e gravado
+inteiro a cada alteração, por uma pessoa de cada vez. Um arquivo JSON faz isso sem nenhuma
+peça a mais, é o mesmo formato que a página usa no navegador e pode ser copiado para um pen
+drive. Um banco de dados acrescentaria dependências e uma camada de conversão sem ganho para
+esse uso.
+
+### Aviso de versão nova
+
+Ao abrir, o programa consulta em segundo plano a última Release do repositório de downloads
+(`https://api.github.com/repos/<repositório>/releases/latest`). Se houver uma versão maior que
+a dele, aparece no topo o aviso "Há uma versão nova do programa", com o botão
+**Baixar a versão nova**, que abre a página da Release no navegador. Sem internet, com o
+repositório privado ou com qualquer outro problema, o programa abre normalmente, sem aviso.
+
+A versão do programa fica num lugar só, a tag `<version>` do `desktop/pom.xml`. Ela aparece
+no título da janela e no quadro dos dados, e é a mesma usada no `.exe` e no instalador.
+
+O repositório consultado é o `atualizacao.repositorio` do `desktop/pom.xml`
+(hoje `NaRiLLy/escala-5x2`). Ele **precisa ser público** para quem usa o programa conseguir ver
+e baixar as versões. Como este repositório é privado, há duas saídas:
+
+- tornar este repositório público; ou
+- criar um repositório público só para os downloads (por exemplo `escala-5x2-downloads`, com
+  pelo menos um README) e, em **Settings > Secrets and variables > Actions** deste
+  repositório, criar a variável `REPO_DOWNLOADS` com o nome dele (`dono/escala-5x2-downloads`)
+  e o segredo `TOKEN_DOWNLOADS` com um token que possa criar Releases lá (fine-grained, com
+  permissão *Contents: Read and write* só nesse repositório). O workflow passa a usar esse
+  repositório tanto no programa quanto na publicação.
+
+Também dá para apontar para um JSON simples em qualquer endereço, no formato
+`{"versao": "1.2.0", "pagina": "https://..."}`, trocando `atualizacao.url` em
+`desktop/src/main/filtrados/escala/versao.properties`.
+
+### Publicar uma versão nova
+
+1. Mude a versão em `desktop/pom.xml` (por exemplo de `1.1.0` para `1.2.0`) e envie para o
+   GitHub.
+2. Crie e envie a tag com a mesma versão, precedida de `v`:
+
+   ```
+   git tag v1.2.0
+   git push origin v1.2.0
+   ```
+
+3. O workflow **Programa para Windows** gera e testa o programa e cria a Release `v1.2.0` com o
+   instalador e o `.zip`. Se a tag não bater com a versão do `pom.xml`, ele para antes de
+   publicar.
+
+Quem estiver com uma versão anterior vê o aviso na próxima vez que abrir o programa.
 
 ### Gerar o programa no próprio computador
 
 Com o Java 21 (JDK) instalado, dê dois cliques em `desktop\gerar-exe.bat`. O programa fica
-em `desktop\target\programa\Escala 5x2`.
+em `desktop\target\programa\Escala 5x2`, com a versão do `pom.xml`.
 
 ### Para quem desenvolve
 
@@ -109,10 +188,16 @@ java -jar target/app/escala-5x2.jar
 ```
 
 - `escala.Aplicativo` abre o `index.html` num WebView do JavaFX e expõe `window.javaApp`.
-- `escala.Ponte` recebe a escala montada pela página (`javaApp.exportar`) e os dados a gravar
-  (`javaApp.salvarDados`).
+- `escala.Ponte` recebe a escala montada pela página (`javaApp.exportar`), os dados a gravar
+  (`javaApp.salvarDados`) e os botões de cópia de segurança e de atualização.
+- `escala.Pastas` cuida do arquivo de dados e das cópias.
+- `escala.Versao` e `escala.Atualizacao` leem a versão (de `versao.properties`, preenchido
+  pelo Maven com a do `pom.xml`) e procuram a versão nova.
 - `escala.PlanilhaEscala` preenche a planilha com o Apache POI.
 - O `index.html` e a planilha entram no programa direto da raiz do repositório, sem cópia.
-- `ProgramaAbertoTest` abre o programa de verdade e tira capturas de tela. Só roda quando
-  pedido, porque precisa de tela:
-  `xvfb-run ./mvnw test -Dtest=ProgramaAbertoTest -Dprograma.saida=saida -Dprograma.etapa=1`.
+- `ProgramaAbertoTest` abre o programa de verdade, como na primeira vez (vazio, com o aviso
+  de versão nova vindo de um servidor local), cadastra funcionários pela tela, gera a planilha,
+  testa as confirmações e as cópias, e tira capturas de tela. A etapa 2 reabre e confere se os
+  dados ficaram. Só roda quando pedido, porque precisa de tela:
+  `xvfb-run ./mvnw test -Dtest=ProgramaAbertoTest -Dprograma.saida=saida -Dprograma.etapa=1`
+  (depois `-Dprograma.etapa=2`).

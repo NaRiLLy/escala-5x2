@@ -11,6 +11,8 @@ public final class Inicio {
     private Inicio() {}
 
     public static void main(String[] args) {
+        // A verificação de versão nova usa o proxy configurado no Windows, se houver.
+        System.setProperty("java.net.useSystemProxies", "true");
         Application.launch(Aplicativo.class, args);
     }
 }
