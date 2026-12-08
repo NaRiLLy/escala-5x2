@@ -1,0 +1,163 @@
+name: Programa para Windows
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths:
+      - 'desktop/**'
+      - 'index.html'
+      - 'Escala de folgas 5x2.xlsx'
+      - '.github/workflows/programa-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Compilar e rodar os testes
+        working-directory: desktop
+        run: .\mvnw.cmd -B package
+
+      - name: Ler a versão do pom.xml
+        working-directory: desktop
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          $v = (Select-String -Path target\classes\escala\versao.properties -Pattern '^versao=(.+)$').Matches[0].Groups[1].Value.Trim()
+          if (-not $v) { throw "Versao nao encontrada em versao.properties" }
+          if ($env:TAG -and $env:TAG -ne "v$v") { throw "A tag $env:TAG nao bate com a versao do pom.xml ($v). Use a tag v$v." }
+          "VERSAO=$v" >> $env:GITHUB_ENV
+          Write-Host "Versao $v"
+
+      - name: Gerar o programa (Escala 5x2.exe)
+        working-directory: desktop
+        run: >
+          jpackage --type app-image --name "Escala 5x2"
+          --input target\app --main-jar escala-5x2.jar --main-class escala.Inicio
+          --icon empacotamento\icone.ico --app-version $env:VERSAO --vendor "Escala 5x2"
+          --description "Escala de folgas 5x2 do mercado"
+          --java-options "-Dfile.encoding=UTF-8"
+          --dest target\programa
+
+      - name: Publicar o programa para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Escala-5x2-Windows
+          path: desktop/target/programa/
+          retention-days: 90
+
+      - name: Conferir se o Escala 5x2.exe abre
+        working-directory: desktop
+        run: |
+          $dados = Join-Path $env:APPDATA "Escala 5x2\escala-dados.json"
+          $p = Start-Process -FilePath "target\programa\Escala 5x2\Escala 5x2.exe" -PassThru
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $dados); $i++) { Start-Sleep -Seconds 1 }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path $dados)) { throw "O programa nao gravou $dados, entao nao abriu direito." }
+          Write-Host "O programa abriu, carregou a pagina e gravou os dados em $dados"
+
+      - name: Usar o programa no Windows (capturas de tela, planilha, cópias e atualização)
+        working-directory: desktop
+        run: |
+          .\mvnw.cmd -B test "-Dtest=ProgramaAbertoTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dprograma.saida=target\teste-programa" "-Dprograma.etapa=1"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\mvnw.cmd -B test "-Dtest=ProgramaAbertoTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dprograma.saida=target\teste-programa" "-Dprograma.etapa=2"
+
+      - name: Publicar as capturas de tela
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-windows
+          path: |
+            desktop/target/teste-programa/*.png
+            desktop/target/teste-programa/*.xlsx
+          if-no-files-found: ignore
+
+      - name: Gerar instalador (opcional)
+        id: instalador
+        continue-on-error: true
+        working-directory: desktop
+        run: |
+          choco install wixtoolset --no-progress -y
+          $wix = Get-ChildItem "C:\Program Files (x86)" -Directory -Filter "WiX Toolset v3*" | Select-Object -First 1
+          if ($wix) { $env:PATH = "$($wix.FullName)\bin;$env:PATH" }
+          $opcoes = @(
+            '--name', 'Escala 5x2',
+            '--input', 'target\app', '--main-jar', 'escala-5x2.jar', '--main-class', 'escala.Inicio',
+            '--icon', 'empacotamento\icone.ico', '--app-version', $env:VERSAO, '--vendor', 'Escala 5x2',
+            '--description', 'Escala de folgas 5x2 do mercado',
+            '--java-options', '-Dfile.encoding=UTF-8',
+            '--win-per-user-install',
+            '--win-menu', '--win-menu-group', 'Escala 5x2', '--win-shortcut',
+            '--win-upgrade-uuid', '5329623a-16a4-438f-89f7-9d2d483b6286'
+          )
+          jpackage --type exe @opcoes --dest target\instalador
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          jpackage --type msi @opcoes --dest target\instalador-teste
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Conferir que o instalador não pede permissão de administrador
+        if: steps.instalador.outcome == 'success'
+        working-directory: desktop
+        run: |
+          $msi = (Get-ChildItem target\instalador-teste\*.msi | Select-Object -First 1).FullName
+          $wi = New-Object -ComObject WindowsInstaller.Installer
+          $resumo = $wi.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $wi, @($msi, 0))
+          $flags = [int]$resumo.GetType().InvokeMember('Property', 'GetProperty', $null, $resumo, @(15))
+          Write-Host "Word Count do instalador: $flags"
+          if (($flags -band 8) -eq 0) { throw "O instalador ainda pede permissao de administrador." }
+          $setup = (Get-ChildItem target\instalador\*.exe | Select-Object -First 1).FullName
+          $texto = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($setup))
+          $nivel = [regex]::Matches($texto, 'requestedExecutionLevel\s+level=.(\w+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
+          Write-Host "Nivel pedido pelo $(Split-Path $setup -Leaf): $($nivel -join ', ')"
+          if ($nivel -contains 'requireAdministrator' -or $nivel -contains 'highestAvailable') { throw "O .exe do instalador pede administrador." }
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v target\instalador-teste\instalacao.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content target\instalador-teste\instalacao.log -Tail 40; throw "A instalacao falhou ($($p.ExitCode))." }
+          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 3 -Filter "Escala 5x2.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "O programa nao foi instalado na pasta do usuario ($env:LOCALAPPDATA)." }
+          if (Test-Path "$env:ProgramFiles\Escala 5x2") { throw "O programa foi instalado em Arquivos de Programas." }
+          Write-Host "Instalado sem administrador em: $($exe.FullName)"
+          $atalho = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -Filter "Escala 5x2*.lnk" -ErrorAction SilentlyContinue | Select-Object -First 1
+          Write-Host "Atalho no menu Iniciar do usuario: $($atalho.FullName)"
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          Write-Host "Desinstalado (codigo $($p.ExitCode))."
+
+      - name: Publicar o instalador
+        if: steps.instalador.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Escala-5x2-Instalador
+          path: desktop/target/instalador/*.exe
+          retention-days: 90
+
+      - name: Publicar a versão (Release)
+        if: github.ref_type == 'tag'
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $zip = "target\Escala-5x2-$env:VERSAO-Windows.zip"
+          Compress-Archive -Path "target\programa\Escala 5x2" -DestinationPath $zip -Force
+          $arquivos = @($zip)
+          $exe = Get-ChildItem target\instalador\*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($exe) {
+            $instalador = "target\Escala-5x2-$env:VERSAO-Instalador.exe"
+            Copy-Item $exe.FullName $instalador
+            $arquivos = @($instalador) + $arquivos
+          }
+          $notas = "Escala 5x2, versão $env:VERSAO.`n`nPara instalar: baixe Escala-5x2-$env:VERSAO-Instalador.exe e abra. Os dados já cadastrados continuam lá.`nSem instalar: baixe o .zip, extraia e abra Escala 5x2.exe."
+          gh release create $env:TAG @arquivos --repo $env:GITHUB_REPOSITORY --title "Escala 5x2 $env:VERSAO" --notes $notas
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Versao publicada em https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG"
