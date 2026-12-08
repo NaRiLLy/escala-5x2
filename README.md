@@ -98,12 +98,9 @@ Windows.
 ### Publicar uma versão nova
 
 1. Mude a versão em `desktop/pom.xml` (por exemplo, de `1.2.0` para `1.3.0`) e envie para o `main`.
-2. Envie a tag com a mesma versão:
+2. No GitHub, abra **Actions > Programa para Windows > Run workflow**, deixe o branch `main`,
+   marque **Publicar esta versão** e clique em **Run workflow**.
+3. O workflow gera e testa o programa e, se tudo passar, cria a Release com o instalador e o
+   `.zip`. Quem estiver com uma versão anterior vê o aviso na próxima vez que abrir o programa.
 
-   ```
-   git tag v1.3.0
-   git push origin v1.3.0
-   ```
-
-3. O workflow gera o programa e cria a Release com o instalador e o `.zip`. Quem estiver com uma
-   versão anterior vê o aviso na próxima vez que abrir o programa.
+Se a versão do `pom.xml` já tiver sido publicada, o workflow para sem publicar nada.

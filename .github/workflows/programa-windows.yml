@@ -10,6 +10,11 @@ on:
       - 'Escala de folgas 5x2.xlsx'
       - '.github/workflows/programa-windows.yml'
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Publicar esta versão (cria a Release com o instalador)'
+        type: boolean
+        default: false
 
 jobs:
   windows:
@@ -142,22 +147,27 @@ jobs:
           retention-days: 90
 
       - name: Publicar a versão (Release)
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.publicar
         working-directory: desktop
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
+          if (-not $env:TAG) {
+            if ($env:GITHUB_REF -ne 'refs/heads/main') { throw "Para publicar, rode a partir do main." }
+            $env:TAG = "v$env:VERSAO"
+          }
+          $publicadas = @(gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if ($publicadas -contains $env:TAG) { throw "A versao $env:VERSAO ja foi publicada. Mude a versao no desktop/pom.xml antes de publicar de novo." }
           $zip = "target\Escala-5x2-$env:VERSAO-Windows.zip"
           Compress-Archive -Path "target\programa\Escala 5x2" -DestinationPath $zip -Force
           $arquivos = @($zip)
           $exe = Get-ChildItem target\instalador\*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($exe) {
-            $instalador = "target\Escala-5x2-$env:VERSAO-Instalador.exe"
-            Copy-Item $exe.FullName $instalador
-            $arquivos = @($instalador) + $arquivos
-          }
+          if (-not $exe) { throw "O instalador nao foi gerado, entao nada foi publicado." }
+          $instalador = "target\Escala-5x2-$env:VERSAO-Instalador.exe"
+          Copy-Item $exe.FullName $instalador
+          $arquivos = @($instalador) + $arquivos
           $notas = "Escala 5x2, versão $env:VERSAO.`n`nPara instalar: baixe Escala-5x2-$env:VERSAO-Instalador.exe e abra. Os dados já cadastrados continuam lá.`nSem instalar: baixe o .zip, extraia e abra Escala 5x2.exe."
-          gh release create $env:TAG @arquivos --repo $env:GITHUB_REPOSITORY --title "Escala 5x2 $env:VERSAO" --notes $notas
+          gh release create $env:TAG @arquivos --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Escala 5x2 $env:VERSAO" --notes $notas
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "Versao publicada em https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG"
