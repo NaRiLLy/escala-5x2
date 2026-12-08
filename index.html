@@ -32,6 +32,7 @@ td.n,th.n{text-align:left;position:sticky;left:0;background:var(--card);z-index:
 .bad{color:var(--bad)}td.low{background:var(--bad);color:#fff;font-weight:700}
 .add{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end}
 .chg{outline:2px solid var(--blue);outline-offset:-2px}
+.upd{border-left:4px solid var(--y)}code{font-size:.8rem;word-break:break-all}ol{margin:6px 0 10px;padding-left:22px}
 details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{padding:8px 14px;font-weight:600}
 </style>
 </head>
@@ -39,6 +40,8 @@ details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{paddin
 <main>
 <h1>Escala 5×2 do mercado</h1>
 <p class="mut" id="sub"></p>
+<div class="box upd" id="atualizacao" hidden></div>
+<div class="box al" id="teste" hidden></div>
 <details class="box"><summary><b>Configurações</b> (jornada, início, período, distribuição das folgas)</summary>
 <div class="bar" style="margin-top:8px">
 <label>Jornada semanal<select id="fase"><option value="42">42 h (16/12/2026 a 15/12/2027)</option><option value="40">40 h (a partir de 16/12/2027)</option></select></label>
@@ -47,6 +50,10 @@ details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{paddin
 <label>Distribuição das folgas<select id="modo"><option value="eq">Equilibrada</option><option value="al">Aleatória</option></select></label>
 <label>Domingo de folga das mulheres<select id="domf"><option value="4">1 por mês</option><option value="2">A cada 2 semanas</option></select></label>
 </div></details>
+<details class="box" id="dados" hidden><summary><b>Dados e cópias de segurança</b> <span class="mut" id="dsalvo"></span></summary>
+<p>Tudo o que você cadastra é salvo sozinho neste computador a cada alteração, em <code id="dpasta"></code>. Todo dia o programa também guarda uma cópia de segurança e mantém as 30 mais recentes.</p>
+<div class="bar"><button onclick="javaApp.fazerCopia()">Salvar uma cópia em outro lugar</button><button onclick="javaApp.restaurarCopia()">Restaurar uma cópia</button><button onclick="javaApp.abrirPastaDados()">Abrir a pasta dos dados</button></div>
+<small id="dver"></small></details>
 <nav><button data-t="esc" class="on">Escala</button><button data-t="fun">Funcionários</button><button data-t="hor">Horários</button><button data-t="nec">Quantos preciso?</button></nav>
 
 <section id="esc" class="on">
@@ -60,10 +67,12 @@ details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{paddin
 <div class="bar"><button onclick="sem(-1)">‹ Semana anterior</button><b id="wl"></b><button onclick="sem(1)">Próxima semana ›</button><span id="diff" class="mut"></span></div>
 <div class="box" id="tinfo"></div>
 <div class="box" id="aud"></div>
+<div id="tabs">
 <div class="sc"><table id="tb"></table></div>
 <h2>Quantas pessoas trabalham por dia (vermelho = abaixo do mínimo)</h2>
 <div class="sc"><table id="cv"></table></div>
 <p class="mut">Verde = folga, azul = férias, amarelo = domingo. Nos dias de trabalho aparece o horário da pessoa. Para trocar o horário de alguém ou fixar a folga num dia da semana, use a aba Funcionários.</p>
+</div>
 </section>
 
 <section id="fun">
@@ -84,7 +93,7 @@ details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{paddin
 <label>Dias de férias<input type="number" id="fd" min="5" max="30" value="30"></label>
 </div></details>
 <p class="bad" id="msg"></p>
-<button onclick="demo()">Carregar 50 funcionários de teste</button> <button onclick="S.emps=[];S.demo=true;save();render()">Remover todos</button>
+<button onclick="removerTodos()">Remover todos</button>
 </div>
 <div class="sc"><table id="te" class="l"></table></div>
 </section>
@@ -124,12 +133,27 @@ details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{paddin
 </main>
 <script>
 const $=id=>document.getElementById(id);
+// Onde o campo de data não tem calendário (como no programa para Windows), a data é digitada e mostrada como dd/mm/aaaa.
+(function(){const t=document.createElement('input');t.type='date';if(t.type==='date')return;
+ const P=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');if(!P||!P.get)return;
+ const z=n=>String(n).padStart(2,'0');
+ const br=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');return m?m[3]+'/'+m[2]+'/'+m[1]:String(v||'')};
+ const iso=v=>{if(/^\d{4}-\d{2}-\d{2}$/.test(v||''))return v;const m=/^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{2}|\d{4})\s*$/.exec(v||'');if(!m)return'';
+  const d=+m[1],mo=+m[2],y=m[3].length===2?2000+ +m[3]:+m[3],x=new Date(Date.UTC(y,mo-1,d));
+  return x.getUTCFullYear()===y&&x.getUTCMonth()===mo-1&&x.getUTCDate()===d?y+'-'+z(mo)+'-'+z(d):''};
+ const fix=el=>{if(el.dataset.dt)return;el.dataset.dt='1';
+  if(el.getAttribute('type')==='time'){el.placeholder='hh:mm';el.maxLength=5;el.style.width='5.5em';return}
+  const v=P.get.call(el);el.placeholder='dd/mm/aaaa';el.maxLength=10;el.style.width='8.5em';
+  Object.defineProperty(el,'value',{configurable:true,get(){return iso(P.get.call(this))},set(x){P.set.call(this,br(x))}});
+  P.set.call(el,br(v))};
+ const all=()=>document.querySelectorAll('input[type=date],input[type=time]').forEach(fix);
+ all();new MutationObserver(all).observe(document.body,{childList:true,subtree:true})})();
 const SET=['Açougue','Padaria','Hortifrúti','Balconista','Caixa','Reposição','Limpeza'];
 let S={emps:[],min:{},fase:42,ini:'2026-12-21',seed:1,modo:'eq',dias:35,domf:4,hide:false};
-try{Object.assign(S,JSON.parse(localStorage.getItem('esc5x2')||'{}'))}catch(e){}
+try{Object.assign(S,JSON.parse(window.__dadosJava||localStorage.getItem('esc5x2')||'{}'))}catch(e){}
 SET.forEach(s=>{if(S.min[s]==null)S.min[s]=2});
 S.emps.forEach(e=>{if(!SET.includes(e.setor))e.setor='Balconista'});
-const save=()=>{try{localStorage.setItem('esc5x2',JSON.stringify(S))}catch(e){}};
+const save=()=>{const j=JSON.stringify(S);try{localStorage.setItem('esc5x2',j)}catch(e){}try{if(window.javaApp){const ok=javaApp.salvarDados(j),d=new Date();$('dsalvo').textContent=ok?'· salvo às '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'· não foi possível salvar'}}catch(e){}};
 let N=35;const D=864e5,WD=['seg','ter','qua','qui','sex','sáb','dom'];
 const T=s=>{const[a,b,c]=s.split('-').map(Number);return Date.UTC(a,b-1,c)};
 const p2=n=>String(n).padStart(2,'0');
@@ -210,7 +234,9 @@ function rScale(){
  $('aud').style.display=S.hide?'none':'';
  $('tog').textContent=S.hide?(a.length?`Mostrar avisos (${a.length})`:'Mostrar resumo'):'Ocultar avisos';
  $('aud').className='box '+(a.length?'al':'ok');
- $('aud').innerHTML=a.length?'<b>Atenção: '+a.length+' aviso'+(a.length>1?'s':'')+'</b><ul>'+a.slice(0,8).map(x=>`<li>${E(x)}</li>`).join('')+(a.length>8?`<li>e mais ${a.length-8} aviso(s)</li>`:'')+'</ul>':'<b>✔ Escala montada sem conflitos.</b> Todos têm 2 folgas por semana, descanso entre jornadas, folga nos domingos conforme as Configurações e o mínimo de pessoas em cada setor, das 06:30 às 21:00.'+(S.emps.length?'':' Cadastre funcionários para gerar a escala.');
+ $('tabs').style.display=S.emps.length?'':'none';
+ if(!S.emps.length){$('aud').style.display='';$('aud').className='box ok';$('aud').innerHTML='<b>Para montar a primeira escala:</b><ol><li>Confira a jornada e a data de início em <b>Configurações</b>, logo acima.</li><li>Confira os horários da loja na aba <b>Horários</b>.</li><li>Cadastre os funcionários na aba <b>Funcionários</b>: nome, setor, sexo e data de admissão.</li><li>Volte para esta aba. A escala é montada sozinha, e o botão <b>Gerar planilha para imprimir</b> prepara a folha para imprimir.</li></ol><button class="pri" onclick="irPara(\'fun\');$(\'nm\').focus()">Cadastrar o primeiro funcionário</button>';return}
+ $('aud').innerHTML=a.length?'<b>Atenção: '+a.length+' aviso'+(a.length>1?'s':'')+'</b><ul>'+a.slice(0,8).map(x=>`<li>${E(x)}</li>`).join('')+(a.length>8?`<li>e mais ${a.length-8} aviso(s)</li>`:'')+'</ul>':'<b>✔ Escala montada sem conflitos.</b> Todos têm 2 folgas por semana, descanso entre jornadas, folga nos domingos conforme as Configurações e o mínimo de pessoas em cada setor, das 06:30 às 21:00.';
  const dd=r.days.slice(o,o+7);$('wl').textContent='Semana '+(WK+1)+' de '+N/7+': '+fmt(dd[0])+' a '+fmt(dd[6]);const head='<tr><th class="n">Colaborador</th>'+dd.map((t,i)=>`<th class="${i===6?'dom':''}">${WD[i]}<br>${fmt(t)}</th>`).join('')+'</tr>';
  $('tb').innerHTML=head+L.map(e=>`<tr><td class="n">${E(e.nome)}<small>${e.setor}, ${E(hn(e.turno))} ${hm(hOf(e.turno).ini)}</small></td>`+r.res[e.id].slice(o,o+7).map((v,i)=>`<td class="${v} ${i===6?'dom':''} ${chg[e.id]&&chg[e.id].has(o+i)?'chg':''}">${v==='W'?E(hn(e.turno)):v==='V'?'Férias':'Folga'}</td>`).join('')+'</tr>').join('');
  const c={};S.emps.forEach(e=>{const k=e.setor+e.turno;(c[k]??=Array(N).fill(0));r.res[e.id].forEach((v,i)=>{if(v==='W')c[k][i]++})});
@@ -252,6 +278,8 @@ function addH(){const H=HOR(),i=mins($('hi').value),f=mins($('hf').value);
  S.hor=[...H,{id:'h'+Date.now().toString(36),nome:$('hnm').value.trim()||'Horário '+(H.length+1),ini:i,int:mins($('hp').value),pausa:+$('hdur').value||0,fim:f}].sort((a,b)=>a.ini-b.ini);
  $('hnm').value='';PREV=null;save();render()}
 function delH(id){const H=HOR();if(H.length<2){$('hmsg').textContent='É preciso manter pelo menos um horário.';return}
+ const h=hOf(id),q=S.emps.filter(e=>e.turno===id).length,o=H.find(x=>x.id!==id);
+ if(!confirm('Remover o horário '+h.nome+'?'+(q?' '+q+' funcionário(s) passam para o horário '+o.nome+'.':'')))return;
  $('hmsg').textContent='';S.hor=H.filter(h=>h.id!==id);const f=S.hor[0].id;S.emps.forEach(e=>{if(e.turno===id)e.turno=f});PREV=null;save();render()}
 function resetH(){S.hor=HD();S.emps.forEach(e=>{if(!S.hor.some(h=>h.id===e.turno))e.turno=S.hor[0].id});$('hmsg').textContent='';PREV=null;save();render()}
 function rNec(){
@@ -269,15 +297,6 @@ function add(){
  if(tu==='A'){const H=HOR();tu=H[S.emps.filter(e=>e.setor===setor).length%H.length].id}
  S.emps.push({id:Date.now()+Math.random().toString(36).slice(2,6),nome:n,setor,sexo,turno:tu,adm,ff:$('ff').value,he:$('he').value,fi:$('fi').value,fd:$('fd').value||30});
  $('nm').value='';save();render();
-}
-function demo(){
- const H=['Carlos','João','Pedro','Lucas','Marcos','Rafael','Paulo','Bruno','Diego','André','Felipe','Gustavo','Rodrigo','Thiago','Anderson','Eduardo','Fábio','Leandro','Renato','Sérgio','Vinícius','Wesley','Mateus','Ricardo','Douglas','Jorge','Márcio','Alex','Cláudio','Henrique'],F=['Maria','Ana','Juliana','Fernanda','Patrícia','Camila','Aline','Luciana','Renata','Carla','Beatriz','Débora','Tatiane','Vanessa','Priscila','Simone','Bianca','Daniela','Elaine','Gabriela'],SN=['Silva','Souza','Oliveira','Santos','Pereira','Lima','Costa','Ribeiro','Almeida','Carvalho','Gomes','Martins','Rocha','Barbosa','Moreira','Nunes','Dias','Teixeira','Araújo','Cardoso'];
- const per=Math.floor(50/SET.length),rest=50-per*SET.length;
- const sec=SET.flatMap((s,i)=>Array(per+(i<rest?1:0)).fill(s)),cnt={};let hc=0,fc=0;
- S.emps=sec.map((setor,i)=>{
-  const sexo=i%5===1||i%5===3?'F':'H',j=cnt[setor]=(cnt[setor]??-1)+1,y=2019+(i*3)%8,mo=y===2026?1+i%10:1+(i*5)%12,fer=i%9===4&&y<2026;
-  return{id:'t'+i,nome:sexo==='F'?F[fc++]+' '+SN[i%20]:H[hc++]+' '+SN[(i*7+3)%20],setor,sexo,turno:HOR()[j%HOR().length].id,adm:`${y}-${p2(mo)}-${p2(1+(i*7)%28)}`,ff:i%11===2?'2':i%13===5?'R':'',he:i%3===0?'Sim':'Não',fi:fer?(i%2?'2027-01-04':'2027-01-11'):'',fd:fer?15:30}});
- S.demo=true;S.seed=Date.now()%2147483647;save();render();
 }
 const WDA=['SEG','TER','QUA','QUI','SEX','SÁB','DOM'];
 function tab(){const r=gerar(),f=$('fs').value;return{r,secs:(f?[f]:SET).filter(s=>S.emps.some(e=>e.setor===s))}}
@@ -297,13 +316,29 @@ function wr(t){const wb=XLSX.utils.book_new();
   ws['!freeze']={xSplit:2,ySplit:5};
   XLSX.utils.book_append_sheet(wb,ws,s.slice(0,28))});
  dl(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'escala-folga-5x2.xlsx')}
-function baixar(){const t=tab();if(!t.secs.length)return;if(window.XLSX)return wr(t);
+function imp(t){const r=t.r,iso=d=>new Date(d).toISOString().slice(0,10);
+ return{dias:r.days.map(iso),fase:S.fase,domf:+S.domf||4,
+  horarios:HOR().map(h=>({id:h.id,nome:h.nome,ini:h.ini,int:h.int,pausa:Math.round(+h.pausa||0),fim:h.fim})),
+  setores:t.secs.map(s=>({nome:s,blocos:HOR().map(h=>({horario:h.id,minimo:mnOf(s,h.id),preciso:nec(s,h.id),
+   funcionarios:S.emps.filter(e=>e.setor===s&&e.turno===h.id).sort((a,b)=>a.nome.localeCompare(b.nome)).map(e=>({nome:e.nome,sexo:e.sexo,dias:r.res[e.id].join('')}))}))}))}}
+function baixar(){const t=tab();if(!t.secs.length){alert('Cadastre funcionários antes de gerar a planilha.');return}if(window.javaApp)return javaApp.exportar(JSON.stringify(imp(t)));if(window.XLSX)return wr(t);
  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>{try{wr(t)}catch(e){csv(t)}};s.onerror=()=>csv(t);document.head.appendChild(s)}
 function montar(){PREV=null;S.seed=Date.now()%2147483647;S.modo=$('modo').value;save();render()}
 let WK=0;function sem(d){WK=Math.max(0,Math.min(N/7-1,WK+d));rScale()}
 function upd(id,k,v){const e=S.emps.find(x=>x.id===id);if(e){e[k]=v;save();render()}}
-function del(id){S.emps=S.emps.filter(x=>x.id!==id);save();render()}
-function render(){const tv=$('tn').value;$('tn').innerHTML='<option value="A">Automático</option>'+hopt('');$('tn').value=[...$('tn').options].some(o=>o.value===tv)?tv:'A';rScale();rEmp();rHor();rNec();$('sub').textContent=S.emps.length+' funcionários · escala 5×2 de '+S.fase+' h por semana · '+N+' dias de escala (mínimo de 30)'}
+function del(id){const e=S.emps.find(x=>x.id===id);if(!e||!confirm('Remover '+e.nome+' da escala?'))return;S.emps=S.emps.filter(x=>x.id!==id);save();render()}
+function removerTodos(){const n=S.emps.length;if(!n)return;
+ if(!confirm((n===1?'Remover '+S.emps[0].nome+', o único funcionário cadastrado?':'Remover todos os '+n+' funcionários?')+(window.javaApp?' Antes, o programa guarda uma cópia de segurança.':' Isso não pode ser desfeito.')))return;
+ if(window.javaApp)javaApp.copiaDeSeguranca('antes-de-remover-todos');S.emps=[];PREV=null;save();render()}
+// Funcionários de exemplo de versões antigas (ids t0, t1...), que não são cadastros de verdade.
+const teste=()=>S.emps.filter(e=>/^t\d+$/.test(e.id));
+function removerTeste(){const n=teste().length;if(!n||!confirm(n===1?'Remover o funcionário de exemplo?':'Remover os '+n+' funcionários de exemplo?'))return;
+ if(window.javaApp)javaApp.copiaDeSeguranca('antes-de-remover-exemplos');S.emps=S.emps.filter(e=>!/^t\d+$/.test(e.id));PREV=null;save();render()}
+function irPara(t){document.querySelector('nav button[data-t='+t+']').click()}
+// Chamadas pelo programa para Windows.
+function ligarJava(i){$('dados').hidden=false;$('dpasta').textContent=i.pasta;$('dver').textContent='Escala 5x2, versão '+i.versao}
+function novaVersao(v,atual){const b=$('atualizacao');b.innerHTML='<b>Há uma versão nova do programa: '+E(v)+'.</b> Você está usando a versão '+E(atual)+'. <button class="pri" onclick="javaApp.baixarAtualizacao()">Baixar a versão nova</button> <button onclick="$(\'atualizacao\').hidden=true">Agora não</button>';b.hidden=false}
+function render(){const tv=$('tn').value;$('tn').innerHTML='<option value="A">Automático</option>'+hopt('');$('tn').value=[...$('tn').options].some(o=>o.value===tv)?tv:'A';rScale();rEmp();rHor();rNec();const nt=teste().length;$('teste').hidden=!nt;if(nt)$('teste').innerHTML='<b>Ainda há '+(nt===1?'1 funcionário de exemplo cadastrado':nt+' funcionários de exemplo cadastrados')+'.</b> Eles vieram de uma versão de teste e não são pessoas de verdade. <button onclick="removerTeste()">Remover os funcionários de exemplo</button>';$('sub').textContent=S.emps.length+' funcionários · escala 5×2 de '+S.fase+' h por semana · '+N+' dias de escala (mínimo de 30)'}
 const opt=(a,all)=>(all?'<option value="">Todos</option>':'')+a.map(s=>`<option>${s}</option>`).join('');
 $('fs').innerHTML=opt(SET,1);$('st').innerHTML=opt(SET);$('modo').value=S.modo;$('domf').value=S.domf;
 $('fase').value=S.fase;$('ini').value=S.ini;$('dias').value=S.dias;
@@ -315,7 +350,7 @@ $('ff').innerHTML=ffo('');$('domf').onchange=()=>{S.domf=+$('domf').value;PREV=n
 $('dias').onchange=()=>{S.dias=+$('dias').value;PREV=null;save();render()};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on')});
 S.emps.forEach(e=>{if(!HOR().some(h=>h.id===e.turno))e.turno=HOR()[0].id});
-if(!S.emps.length&&!S.demo)demo();else render();
+render();
 </script>
 </body>
 </html>
