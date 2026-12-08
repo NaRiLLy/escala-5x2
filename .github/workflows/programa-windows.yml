@@ -93,7 +93,9 @@ jobs:
           if-no-files-found: ignore
 
       # O instalador (com atalho na área de trabalho e no menu Iniciar) precisa do WiX.
-      # Se esta etapa falhar, o programa acima continua valendo.
+      # Ele instala só para o usuário do Windows que abriu, na pasta dele (%LOCALAPPDATA%),
+      # e por isso não pede permissão de administrador ("Deseja permitir que este aplicativo
+      # faça alterações...?"). Se esta etapa falhar, o programa acima continua valendo.
       - name: Gerar instalador (opcional)
         id: instalador
         continue-on-error: true
@@ -102,15 +104,50 @@ jobs:
           choco install wixtoolset --no-progress -y
           $wix = Get-ChildItem "C:\Program Files (x86)" -Directory -Filter "WiX Toolset v3*" | Select-Object -First 1
           if ($wix) { $env:PATH = "$($wix.FullName)\bin;$env:PATH" }
-          jpackage --type exe --name "Escala 5x2" `
-            --input target\app --main-jar escala-5x2.jar --main-class escala.Inicio `
-            --icon empacotamento\icone.ico --app-version $env:VERSAO --vendor "Escala 5x2" `
-            --description "Escala de folgas 5x2 do mercado" `
-            --java-options "-Dfile.encoding=UTF-8" `
-            --win-menu --win-menu-group "Escala 5x2" --win-shortcut --win-dir-chooser `
-            --win-upgrade-uuid 5329623a-16a4-438f-89f7-9d2d483b6286 `
-            --dest target\instalador
+          $opcoes = @(
+            '--name', 'Escala 5x2',
+            '--input', 'target\app', '--main-jar', 'escala-5x2.jar', '--main-class', 'escala.Inicio',
+            '--icon', 'empacotamento\icone.ico', '--app-version', $env:VERSAO, '--vendor', 'Escala 5x2',
+            '--description', 'Escala de folgas 5x2 do mercado',
+            '--java-options', '-Dfile.encoding=UTF-8',
+            '--win-per-user-install',
+            '--win-menu', '--win-menu-group', 'Escala 5x2', '--win-shortcut',
+            '--win-upgrade-uuid', '5329623a-16a4-438f-89f7-9d2d483b6286'
+          )
+          jpackage --type exe @opcoes --dest target\instalador
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # O mesmo instalador em .msi, só para conferir na etapa seguinte (não é publicado).
+          jpackage --type msi @opcoes --dest target\instalador-teste
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Conferir que o instalador não pede permissão de administrador
+        if: steps.instalador.outcome == 'success'
+        working-directory: desktop
+        run: |
+          $msi = (Get-ChildItem target\instalador-teste\*.msi | Select-Object -First 1).FullName
+          # No resumo do .msi, o valor 8 em "Word Count" quer dizer "não precisa de administrador".
+          $wi = New-Object -ComObject WindowsInstaller.Installer
+          $resumo = $wi.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $wi, @($msi, 0))
+          $flags = [int]$resumo.GetType().InvokeMember('Property', 'GetProperty', $null, $resumo, @(15))
+          Write-Host "Word Count do instalador: $flags"
+          if (($flags -band 8) -eq 0) { throw "O instalador ainda pede permissao de administrador." }
+          # O .exe que abre o .msi também precisa rodar como o próprio usuário ("asInvoker").
+          $setup = (Get-ChildItem target\instalador\*.exe | Select-Object -First 1).FullName
+          $texto = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($setup))
+          $nivel = [regex]::Matches($texto, 'requestedExecutionLevel\s+level=.(\w+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
+          Write-Host "Nivel pedido pelo $(Split-Path $setup -Leaf): $($nivel -join ', ')"
+          if ($nivel -contains 'requireAdministrator' -or $nivel -contains 'highestAvailable') { throw "O .exe do instalador pede administrador." }
+          # Instala de verdade, sem janelas, e confere onde o programa foi parar.
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v target\instalador-teste\instalacao.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content target\instalador-teste\instalacao.log -Tail 40; throw "A instalacao falhou ($($p.ExitCode))." }
+          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 3 -Filter "Escala 5x2.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "O programa nao foi instalado na pasta do usuario ($env:LOCALAPPDATA)." }
+          if (Test-Path "$env:ProgramFiles\Escala 5x2") { throw "O programa foi instalado em Arquivos de Programas." }
+          Write-Host "Instalado sem administrador em: $($exe.FullName)"
+          $atalho = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -Filter "Escala 5x2*.lnk" -ErrorAction SilentlyContinue | Select-Object -First 1
+          Write-Host "Atalho no menu Iniciar do usuario: $($atalho.FullName)"
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          Write-Host "Desinstalado (codigo $($p.ExitCode))."
 
       - name: Publicar o instalador
         if: steps.instalador.outcome == 'success'

@@ -84,10 +84,23 @@ ela fica na página **Releases** do repositório de downloads:
 
 - **Escala-5x2-X.Y.Z-Instalador.exe**: instala com atalhos na área de trabalho e no menu
   Iniciar. Para atualizar, basta instalar a versão nova por cima; os dados continuam.
+  O programa é instalado só para o usuário do Windows que abriu o instalador, na pasta dele
+  (`%LOCALAPPDATA%`), então o Windows não pede permissão de administrador. Se o computador
+  tiver mais de um usuário do Windows, cada um instala o seu.
 - **Escala-5x2-X.Y.Z-Windows.zip**: sem instalar. Descompacte em qualquer pasta, abra a pasta
   `Escala 5x2` e dê dois cliques em **`Escala 5x2.exe`**.
 
-O Java já vem dentro do programa, não é preciso instalar nada.
+O Java já vem dentro do programa, não é preciso instalar nada. Por isso o instalador é
+grande (cerca de 110 MB) e leva alguns segundos para copiar os arquivos. Ele não baixa nada
+da internet.
+
+O programa não tem assinatura digital, então o Windows pode avisar "O Windows protegeu o
+computador". Para abrir mesmo assim, clique em **Mais informações** e depois em
+**Executar assim mesmo**.
+
+Quem instalou uma versão de teste anterior a esta mudança (ela instalava em Arquivos de
+Programas e pedia permissão de administrador) deve desinstalá-la antes, em **Configurações >
+Aplicativos > Escala 5x2 > Desinstalar**. Os dados cadastrados não são apagados.
 
 Cada alteração no código também gera o programa na aba **Actions** do GitHub, na execução
 mais recente de **Programa para Windows**: arquivos **Escala-5x2-Windows** e
