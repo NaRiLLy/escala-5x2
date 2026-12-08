@@ -1,8 +1,5 @@
 name: Programa para Windows
 
-# Roda a cada alteração no programa (gera o .exe e testa) e quando uma tag de versão,
-# como v1.2.0, é enviada: aí também publica a versão como Release, que é onde o programa
-# procura atualização ao abrir. Veja "Publicar uma versão nova" no README.
 on:
   push:
     branches: ['**']
@@ -19,11 +16,6 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
-    env:
-      # Repositório público onde ficam as versões para baixar. Por padrão, este mesmo.
-      # Para usar outro, crie a variável REPO_DOWNLOADS (Settings > Secrets and variables >
-      # Actions > Variables) e o segredo TOKEN_DOWNLOADS com acesso a ele.
-      REPO_ATUALIZACAO: ${{ vars.REPO_DOWNLOADS || github.repository }}
     steps:
       - uses: actions/checkout@v4
 
@@ -35,7 +27,7 @@ jobs:
 
       - name: Compilar e rodar os testes
         working-directory: desktop
-        run: .\mvnw.cmd -B package "-Datualizacao.repositorio=$env:REPO_ATUALIZACAO"
+        run: .\mvnw.cmd -B package
 
       - name: Ler a versão do pom.xml
         working-directory: desktop
@@ -46,7 +38,7 @@ jobs:
           if (-not $v) { throw "Versao nao encontrada em versao.properties" }
           if ($env:TAG -and $env:TAG -ne "v$v") { throw "A tag $env:TAG nao bate com a versao do pom.xml ($v). Use a tag v$v." }
           "VERSAO=$v" >> $env:GITHUB_ENV
-          Write-Host "Versao $v, procurando atualizacoes em $env:REPO_ATUALIZACAO"
+          Write-Host "Versao $v"
 
       - name: Gerar o programa (Escala 5x2.exe)
         working-directory: desktop
@@ -78,9 +70,9 @@ jobs:
       - name: Usar o programa no Windows (capturas de tela, planilha, cópias e atualização)
         working-directory: desktop
         run: |
-          .\mvnw.cmd -B test "-Datualizacao.repositorio=$env:REPO_ATUALIZACAO" "-Dtest=ProgramaAbertoTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dprograma.saida=target\teste-programa" "-Dprograma.etapa=1"
+          .\mvnw.cmd -B test "-Dtest=ProgramaAbertoTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dprograma.saida=target\teste-programa" "-Dprograma.etapa=1"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\mvnw.cmd -B test "-Datualizacao.repositorio=$env:REPO_ATUALIZACAO" "-Dtest=ProgramaAbertoTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dprograma.saida=target\teste-programa" "-Dprograma.etapa=2"
+          .\mvnw.cmd -B test "-Dtest=ProgramaAbertoTest" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dprograma.saida=target\teste-programa" "-Dprograma.etapa=2"
 
       - name: Publicar as capturas de tela
         if: always()
@@ -92,10 +84,6 @@ jobs:
             desktop/target/teste-programa/*.xlsx
           if-no-files-found: ignore
 
-      # O instalador (com atalho na área de trabalho e no menu Iniciar) precisa do WiX.
-      # Ele instala só para o usuário do Windows que abriu, na pasta dele (%LOCALAPPDATA%),
-      # e por isso não pede permissão de administrador ("Deseja permitir que este aplicativo
-      # faça alterações...?"). Se esta etapa falhar, o programa acima continua valendo.
       - name: Gerar instalador (opcional)
         id: instalador
         continue-on-error: true
@@ -116,7 +104,6 @@ jobs:
           )
           jpackage --type exe @opcoes --dest target\instalador
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # O mesmo instalador em .msi, só para conferir na etapa seguinte (não é publicado).
           jpackage --type msi @opcoes --dest target\instalador-teste
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -125,19 +112,16 @@ jobs:
         working-directory: desktop
         run: |
           $msi = (Get-ChildItem target\instalador-teste\*.msi | Select-Object -First 1).FullName
-          # No resumo do .msi, o valor 8 em "Word Count" quer dizer "não precisa de administrador".
           $wi = New-Object -ComObject WindowsInstaller.Installer
           $resumo = $wi.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $wi, @($msi, 0))
           $flags = [int]$resumo.GetType().InvokeMember('Property', 'GetProperty', $null, $resumo, @(15))
           Write-Host "Word Count do instalador: $flags"
           if (($flags -band 8) -eq 0) { throw "O instalador ainda pede permissao de administrador." }
-          # O .exe que abre o .msi também precisa rodar como o próprio usuário ("asInvoker").
           $setup = (Get-ChildItem target\instalador\*.exe | Select-Object -First 1).FullName
           $texto = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($setup))
           $nivel = [regex]::Matches($texto, 'requestedExecutionLevel\s+level=.(\w+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
           Write-Host "Nivel pedido pelo $(Split-Path $setup -Leaf): $($nivel -join ', ')"
           if ($nivel -contains 'requireAdministrator' -or $nivel -contains 'highestAvailable') { throw "O .exe do instalador pede administrador." }
-          # Instala de verdade, sem janelas, e confere onde o programa foi parar.
           $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v target\instalador-teste\instalacao.log" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content target\instalador-teste\instalacao.log -Tail 40; throw "A instalacao falhou ($($p.ExitCode))." }
           $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Depth 3 -Filter "Escala 5x2.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -157,13 +141,11 @@ jobs:
           path: desktop/target/instalador/*.exe
           retention-days: 90
 
-      # Só com tag de versão (v1.2.0, por exemplo). Cria a Release com o instalador e o .zip;
-      # a partir daí, quem abrir uma versão anterior do programa vê o aviso de versão nova.
       - name: Publicar a versão (Release)
         if: github.ref_type == 'tag'
         working-directory: desktop
         env:
-          GH_TOKEN: ${{ secrets.TOKEN_DOWNLOADS || github.token }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           $zip = "target\Escala-5x2-$env:VERSAO-Windows.zip"
@@ -175,7 +157,7 @@ jobs:
             Copy-Item $exe.FullName $instalador
             $arquivos = @($instalador) + $arquivos
           }
-          $notas = "Escala 5x2, versao $env:VERSAO.`n`nPara instalar: baixe Escala-5x2-$env:VERSAO-Instalador.exe e abra. Os dados ja cadastrados continuam la.`nSem instalar: baixe o .zip, extraia e abra Escala 5x2.exe."
-          gh release create $env:TAG @arquivos --repo $env:REPO_ATUALIZACAO --title "Escala 5x2 $env:VERSAO" --notes $notas
+          $notas = "Escala 5x2, versão $env:VERSAO.`n`nPara instalar: baixe Escala-5x2-$env:VERSAO-Instalador.exe e abra. Os dados já cadastrados continuam lá.`nSem instalar: baixe o .zip, extraia e abra Escala 5x2.exe."
+          gh release create $env:TAG @arquivos --repo $env:GITHUB_REPOSITORY --title "Escala 5x2 $env:VERSAO" --notes $notas
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Write-Host "Versao publicada em https://github.com/$env:REPO_ATUALIZACAO/releases/tag/$env:TAG"
+          Write-Host "Versao publicada em https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:TAG"

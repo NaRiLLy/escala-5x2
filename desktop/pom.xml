@@ -6,7 +6,7 @@
 
   <groupId>escala</groupId>
   <artifactId>escala-5x2</artifactId>
-  <version>1.1.0</version>
+  <version>1.2.0</version>
   <packaging>jar</packaging>
   <name>Escala 5x2 do mercado</name>
 
@@ -16,8 +16,6 @@
     <javafx.version>21.0.5</javafx.version>
     <poi.version>5.3.0</poi.version>
     <main.class>escala.Inicio</main.class>
-    <!-- Repositório do GitHub onde o programa procura versões novas (as Releases).
-         Precisa ser público para quem usa o programa conseguir ver e baixar. -->
     <atualizacao.repositorio>NaRiLLy/escala-5x2</atualizacao.repositorio>
   </properties>
 
@@ -56,13 +54,10 @@
       <resource>
         <directory>src/main/resources</directory>
       </resource>
-      <!-- Só estes arquivos de texto recebem a versão do pom.xml. -->
       <resource>
         <directory>src/main/filtrados</directory>
         <filtering>true</filtering>
       </resource>
-      <!-- O app e a planilha de impressão vêm da raiz do repositório, sem cópia.
-           A pasta templates/ não entra no programa. -->
       <resource>
         <directory>${project.basedir}/..</directory>
         <includes>
@@ -94,7 +89,6 @@
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.4.2</version>
       </plugin>
-      <!-- Um único JAR com tudo dentro, em target/app, pronto para o jpackage. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>

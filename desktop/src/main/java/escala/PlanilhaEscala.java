@@ -36,17 +36,7 @@ import org.apache.poi.xssf.usermodel.XSSFSheetConditionalFormatting;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellType;
 
-/**
- * Preenche a planilha "Escala de folgas 5x2.xlsx" (a da raiz do repositório, embutida no
- * programa) com a escala montada no aplicativo. Os modelos da pasta templates/ não são usados.
- *
- * <p>Cores, fontes, bordas, larguras e a configuração de impressão vêm da própria planilha:
- * cada aba de setor é refeita no mesmo layout, com quantos dias, horários e funcionários a
- * escala tiver. As abas COMO USAR e RESUMO são atualizadas com os dados da escala.
- */
 public final class PlanilhaEscala {
-
-    /** A planilha da raiz do repositório, copiada para dentro do programa na compilação. */
     public static final String MODELO = "/escala/app/Escala de folgas 5x2.xlsx";
 
     static final String ABA_INSTRUCOES = "COMO USAR";
@@ -70,7 +60,6 @@ public final class PlanilhaEscala {
         this.datas = dados.datas();
     }
 
-    /** Gera a planilha preenchida e grava em {@code saida}. */
     public static void gerar(DadosEscala dados, OutputStream saida) throws IOException {
         try (InputStream in = abrirModelo(); XSSFWorkbook wb = new XSSFWorkbook(in)) {
             new PlanilhaEscala(wb, dados).preencher();
@@ -156,7 +145,6 @@ public final class PlanilhaEscala {
         return null;
     }
 
-    /** Linha do cabeçalho "Nº / FUNCIONÁRIO / datas" de uma aba de setor, ou -1. */
     static int linhaCabecalho(XSSFSheet aba) {
         for (int r = 0; r <= Math.min(aba.getLastRowNum(), 15); r++) {
             Row row = aba.getRow(r);
@@ -166,8 +154,6 @@ public final class PlanilhaEscala {
         }
         return -1;
     }
-
-    // ---------------------------------------------------------------- abas de setor
 
     private void preencherSetor(XSSFSheet aba, DadosEscala.Setor setor) {
         int h = linhaCabecalho(aba);
@@ -295,8 +281,6 @@ public final class PlanilhaEscala {
         return s.toString();
     }
 
-    // ---------------------------------------------------------------- COMO USAR
-
     private void preencherInstrucoes(List<DadosEscala.Setor> setores) {
         XSSFSheet aba = wb.getSheet(ABA_INSTRUCOES);
         if (aba == null) {
@@ -364,8 +348,6 @@ public final class PlanilhaEscala {
                     0, aba.getLastRowNum());
         }
     }
-
-    // ---------------------------------------------------------------- RESUMO
 
     private void preencherResumo(List<DadosEscala.Setor> setores) {
         XSSFSheet aba = wb.getSheet(ABA_RESUMO);
@@ -455,13 +437,10 @@ public final class PlanilhaEscala {
         aba.createFreezePane(0, h + 1);
     }
 
-    // ---------------------------------------------------------------- textos
-
     private String periodo() {
         return datas.get(0).format(DATA) + " a " + datas.get(datas.size() - 1).format(DATA);
     }
 
-    /** "turno da manhã", "turno da tarde", "turno Intermediário"... */
     static String nomeTurno(DadosEscala.Horario h) {
         String n = h.nome();
         String m = n.toLowerCase(PT);
@@ -486,7 +465,6 @@ public final class PlanilhaEscala {
         return (p < 60 ? p + " min" : duracao(p)) + " de intervalo";
     }
 
-    /** 504 -> "8h24", 480 -> "8 h". */
     static String duracao(int minutos) {
         int m = minutos % 60;
         return m == 0 ? (minutos / 60) + " h" : (minutos / 60) + "h" + String.format("%02d", m);
@@ -495,8 +473,6 @@ public final class PlanilhaEscala {
     static String hm(int minutos) {
         return String.format("%02d:%02d", minutos / 60, minutos % 60);
     }
-
-    // ---------------------------------------------------------------- células
 
     static String texto(Cell c) {
         if (c == null) {
@@ -535,8 +511,6 @@ public final class PlanilhaEscala {
         if (cel == null) {
             cel = row.createCell(c);
         } else if (((XSSFCell) cel).getCTCell().getT() == STCellType.INLINE_STR) {
-            // A planilha modelo guarda os textos "em linha". O POI escreve o valor novo sem
-            // apagar o texto antigo, que é o que o Excel mostra. Esvaziar a célula antes resolve.
             cel.setBlank();
         }
         if (estilo != null) {
@@ -545,9 +519,6 @@ public final class PlanilhaEscala {
         return cel;
     }
 
-    // ---------------------------------------------------------------- estilos do modelo
-
-    /** Os estilos de cada tipo de célula, lidos das abas de setor da planilha modelo. */
     static final class Estilos {
         CellStyle titulo, subtitulo, cabData, cabDataDom, semana, semanaDom, bloco, num, nome;
         CellStyle trabalho, trabalhoDom, folga, folgaDom, ferias, feriasDom;

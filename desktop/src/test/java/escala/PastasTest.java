@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class PastasTest {
-
     @Test
     void osDadosSalvosEntramNaPaginaAntesDoCodigoDela(@TempDir Path pasta) throws Exception {
         Pastas.salvarDados(pasta, "{\"emps\":[{\"nome\":\"Ana </script><b>\"}]}");

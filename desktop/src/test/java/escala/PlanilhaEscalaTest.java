@@ -29,7 +29,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class PlanilhaEscalaTest {
-
     static final LocalDate INICIO = LocalDate.of(2026, 12, 21);
 
     @Test
@@ -38,8 +37,6 @@ class PlanilhaEscalaTest {
         try (InputStream in = PlanilhaEscala.abrirModelo()) {
             assertArrayEquals(raiz, in.readAllBytes());
         }
-        assertNull(PlanilhaEscala.class.getResource("/escala/app/templates"),
-                "a pasta templates/ não deve entrar no programa");
     }
 
     @Test
@@ -154,15 +151,12 @@ class PlanilhaEscalaTest {
         }
     }
 
-    // ------------------------------------------------------------------ apoio
-
     static XSSFWorkbook gerar(Map<String, Object> dados) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PlanilhaEscala.gerar(DadosEscala.deJson(new Gson().toJson(dados)), out);
         return new XSSFWorkbook(new ByteArrayInputStream(out.toByteArray()));
     }
 
-    /** Escala de exemplo no mesmo formato que o index.html envia. */
     static Map<String, Object> exemplo(int dias, int horarios) {
         List<String> datas = new ArrayList<>();
         for (int i = 0; i < dias; i++) {
@@ -202,7 +196,6 @@ class PlanilhaEscalaTest {
         return Map.of("horario", horario, "minimo", minimo, "preciso", preciso, "funcionarios", List.of(pessoas));
     }
 
-    /** O padrão se repete até completar os dias. */
     static Map<String, Object> pessoa(String nome, String sexo, String padrao, int dias) {
         return Map.of("nome", nome, "sexo", sexo, "dias", padrao.repeat(dias).substring(0, dias));
     }

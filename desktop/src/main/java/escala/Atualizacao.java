@@ -9,21 +9,20 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Optional;
 
-/**
- * Procura uma versão nova do programa. Qualquer problema (sem internet, endereço fora do ar,
- * repositório privado, resposta estranha) é tratado como "não há versão nova": a verificação
- * nunca atrapalha quem só quer usar o programa.
- */
 final class Atualizacao {
+    enum Situacao { NOVA, EM_DIA, SEM_RESPOSTA }
 
-    /** Versão disponível e a página onde baixá-la. */
     record Nova(String versao, String pagina) {}
+
+    record Resultado(Situacao situacao, Nova nova) {
+        static final Resultado EM_DIA = new Resultado(Situacao.EM_DIA, null);
+        static final Resultado SEM_RESPOSTA = new Resultado(Situacao.SEM_RESPOSTA, null);
+    }
 
     private Atualizacao() {}
 
-    static Optional<Nova> verificar(Versao v, Duration limite) {
+    static Resultado verificar(Versao v, Duration limite) {
         try {
             HttpClient cliente = HttpClient.newBuilder()
                     .connectTimeout(limite)
@@ -38,44 +37,42 @@ final class Atualizacao {
                     .build();
             HttpResponse<String> resposta = cliente.send(pedido, HttpResponse.BodyHandlers.ofString());
             if (resposta.statusCode() != 200) {
-                return Optional.empty();
+                return Resultado.SEM_RESPOSTA;
             }
             return interpretar(resposta.body(), v.atual(), v.downloads());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            return Optional.empty();
+            return Resultado.SEM_RESPOSTA;
         } catch (Exception ex) {
-            return Optional.empty();
+            return Resultado.SEM_RESPOSTA;
         }
     }
 
-    /**
-     * Entende a resposta da última Release do GitHub ({@code tag_name}, {@code html_url}) ou um
-     * JSON simples ({@code versao}, {@code pagina}).
-     */
-    static Optional<Nova> interpretar(String json, String atual, String paginaPadrao) {
+    static Resultado interpretar(String json, String atual, String paginaPadrao) {
         JsonObject o;
         try {
             o = JsonParser.parseString(json).getAsJsonObject();
         } catch (RuntimeException ex) {
-            return Optional.empty();
+            return Resultado.SEM_RESPOSTA;
         }
         String versao = texto(o, "tag_name", "versao", "version");
         if (versao == null) {
-            return Optional.empty();
+            return Resultado.SEM_RESPOSTA;
         }
         versao = versao.trim().replaceFirst("^[vV]", "");
-        if (!versao.matches("\\d+(\\.\\d+)*") || comparar(versao, atual) <= 0) {
-            return Optional.empty();
+        if (!versao.matches("\\d+(\\.\\d+)*")) {
+            return Resultado.SEM_RESPOSTA;
+        }
+        if (comparar(versao, atual) <= 0) {
+            return Resultado.EM_DIA;
         }
         String pagina = texto(o, "html_url", "pagina", "url");
         if (pagina == null || !(pagina.startsWith("https://") || pagina.startsWith("http://"))) {
             pagina = paginaPadrao;
         }
-        return Optional.of(new Nova(versao, pagina));
+        return new Resultado(Situacao.NOVA, new Nova(versao, pagina));
     }
 
-    /** Compara versões número a número: 1.10.0 é maior que 1.9.2, e 1.2 é igual a 1.2.0. */
     static int comparar(String a, String b) {
         String[] x = a.replaceFirst("^[vV]", "").split("[.\\-+]");
         String[] y = b.replaceFirst("^[vV]", "").split("[.\\-+]");

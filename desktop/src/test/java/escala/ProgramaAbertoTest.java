@@ -33,27 +33,8 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
-/**
- * Abre o programa de verdade (precisa de tela; aqui roda com Xvfb) como quem vai usar pela
- * primeira vez, e depois reabre para ver se os dados ficaram. Só roda quando pedido:
- *
- * <pre>
- *   xvfb-run mvn test -Dtest=ProgramaAbertoTest -Dprograma.saida=pasta -Dprograma.etapa=1
- *   xvfb-run mvn test -Dtest=ProgramaAbertoTest -Dprograma.saida=pasta -Dprograma.etapa=2
- * </pre>
- *
- * Um servidor local faz o papel do GitHub: na etapa 1 ele anuncia uma versão nova, na etapa 2
- * a mesma versão do programa.
- *
- * <p>Etapa 1: o programa abre vazio, com as instruções e o aviso de versão nova; cadastra
- * funcionários pela tela, tira as capturas, gera a planilha, testa as confirmações e salva uma
- * cópia de segurança "num pen drive". Etapa 2: reabre, confere que os dados continuam lá,
- * remove todos (o programa guarda uma cópia antes) e restaura a cópia do pen drive.
- */
 @EnabledIfSystemProperty(named = "programa.saida", matches = ".+")
 class ProgramaAbertoTest {
-
-    /** Nome, setor e sexo de quem é cadastrado pela tela na etapa 1. */
     private static final String[][] EQUIPE = {
         {"Ana Souza", "Caixa", "F"}, {"Bruno Lima", "Caixa", "H"}, {"Carla Dias", "Caixa", "F"},
         {"Diego Alves", "Açougue", "H"}, {"Edson Rocha", "Açougue", "H"}, {"Fábio Melo", "Açougue", "H"},
@@ -106,7 +87,6 @@ class ProgramaAbertoTest {
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
-                // A página ainda não carregou: dá tempo de trocar as janelas do sistema por respostas do teste.
                 app.web().getEngine().setConfirmHandler(pergunta -> {
                     perguntas.add(pergunta);
                     return responderSim.get();
@@ -139,18 +119,17 @@ class ProgramaAbertoTest {
 
     private void primeiraVez(Aplicativo app, Path saida, Path dados, String atual, CountDownLatch consultou)
             throws Exception {
-        // Abre vazio, com as instruções, e sem o botão de 50 funcionários de teste.
         assertEquals(0, numero(js(app, "S.emps.length")), "a primeira abertura começa sem ninguém");
         assertTrue(texto(js(app, "$('aud').textContent")).contains("Para montar a primeira escala"));
         assertEquals("none", js(app, "$('tabs').style.display"), "sem funcionários, a tabela vazia não aparece");
         assertEquals(Boolean.FALSE, js(app, "!!document.querySelector('[onclick*=\"demo\"]')"));
         assertFalse(texto(js(app, "document.body.textContent")).contains("50 funcionários"));
 
-        // Aviso de versão nova, vindo do "GitHub".
         assertTrue(consultou.await(15, TimeUnit.SECONDS), "o programa procurou versão nova ao abrir");
         esperar(sem(() -> Boolean.FALSE.equals(js(app, "$('atualizacao').hidden"))), "o aviso de versão nova aparecer");
         String aviso = texto(js(app, "$('atualizacao').textContent"));
         System.out.println("Aviso de atualização: " + aviso);
+        assertEquals(" · versão 9.9.0 disponível", js(app, "$('datu').textContent"));
         assertTrue(aviso.contains("9.9.0") && aviso.contains(atual), aviso);
         fotografar(app, saida.resolve("1-inicio.png"));
 
@@ -164,7 +143,6 @@ class ProgramaAbertoTest {
         assertEquals(List.of("Cadastre funcionários antes de gerar a planilha."), avisos);
         avisos.clear();
 
-        // Cadastra a equipe pela tela, como uma pessoa faria. Um em cada cinco tem férias marcadas.
         assertEquals("dd/mm/aaaa", js(app, "$('ad').placeholder"));
         StringBuilder cadastro = new StringBuilder("irPara('fun');");
         for (int i = 0; i < EQUIPE.length; i++) {
@@ -177,7 +155,6 @@ class ProgramaAbertoTest {
         assertEquals(EQUIPE.length, numero(js(app, "S.emps.length")));
         assertEquals("2024-01-10", js(app, "S.emps[0].adm"), "admissão digitada como 10/01/2024");
 
-        // Sem calendário no navegador embutido, as datas aparecem como dd/mm/aaaa e a página lê aaaa-mm-dd.
         Object ferias = js(app, "(function(){var P=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');"
                 + "var l=[].slice.call(document.querySelectorAll('#te input[type=date]')).filter(function(i){return P.get.call(i)});"
                 + "return l.length?P.get.call(l[0])+' -> '+l[0].value:''})()");
@@ -191,7 +168,6 @@ class ProgramaAbertoTest {
             fotografar(app, saida.resolve(aba[1] + ".png"));
         }
 
-        // Quadro dos dados: onde ficam, quando foi salvo, versão.
         js(app, "irPara('esc');$('dados').open=true;$('dados').scrollIntoView()");
         Thread.sleep(500);
         String quadro = texto(js(app, "$('dados').textContent"));
@@ -202,7 +178,6 @@ class ProgramaAbertoTest {
         fotografar(app, saida.resolve("6-dados.png"));
         js(app, "$('dados').open=false;window.scrollTo(0,0)");
 
-        // Botão de imprimir: em vez da janela de salvar, grava direto na pasta de saída.
         CompletableFuture<File> aberto = new CompletableFuture<>();
         Path planilha = saida.resolve("escala-gerada.xlsx");
         noFx(() -> {
@@ -226,7 +201,6 @@ class ProgramaAbertoTest {
             assertEquals(EQUIPE.length + " no total", wb.getSheet("COMO USAR").getRow(9).getCell(2).getStringCellValue());
         }
 
-        // Remover pede confirmação; "Cancelar" não remove.
         responderSim.set(false);
         js(app, "del(S.emps.find(e=>e.nome==='Ana Souza').id)");
         assertEquals("Remover Ana Souza da escala?", perguntas.get(perguntas.size() - 1));
@@ -235,7 +209,6 @@ class ProgramaAbertoTest {
         js(app, "del(S.emps.find(e=>e.nome==='Ana Souza').id)");
         assertEquals(EQUIPE.length - 1, numero(js(app, "S.emps.length")));
 
-        // Cadastra alguém com a data digitada, para a etapa 2 conferir se ficou salvo.
         js(app, "irPara('fun');$('nm').value='Zélia Persistida';$('ad').value='10/03/2025';$('st').value='Padaria';add()");
         assertEquals("2025-03-10", js(app, "S.emps.find(e=>e.nome==='Zélia Persistida').adm"));
         String salvo = Files.readString(dados.resolve(Pastas.DADOS));
@@ -244,7 +217,6 @@ class ProgramaAbertoTest {
         assertTrue(Files.exists(doDia), "cópia de segurança do dia");
         System.out.println("Cópias guardadas: " + listar(dados.resolve(Pastas.COPIAS)));
 
-        // "Salvar uma cópia em outro lugar" (um pen drive, por exemplo).
         Path pendrive = saida.resolve("copia-no-pendrive.json");
         noFx(() -> {
             app.ponte().escolherCopia = nome -> {
@@ -267,9 +239,10 @@ class ProgramaAbertoTest {
         assertTrue(consultou.await(15, TimeUnit.SECONDS), "o programa procurou versão nova ao abrir");
         Thread.sleep(1500);
         assertEquals(Boolean.TRUE, js(app, "$('atualizacao').hidden"), "sem versão nova, sem aviso");
+        esperar(sem(() -> " · é a versão mais recente".equals(js(app, "$('datu').textContent"))),
+                "o quadro dos dados dizer que é a versão mais recente");
         fotografar(app, saida.resolve("7-reaberto.png"));
 
-        // "Remover todos" pergunta antes e guarda uma cópia.
         js(app, "irPara('fun');removerTodos()");
         assertEquals("Remover todos os " + n + " funcionários? Antes, o programa guarda uma cópia de segurança.",
                 perguntas.get(perguntas.size() - 1));
@@ -281,7 +254,6 @@ class ProgramaAbertoTest {
         assertTrue(Files.readString(antes).contains("Zélia Persistida"));
         System.out.println("Cópias guardadas: " + listar(dados.resolve(Pastas.COPIAS)));
 
-        // "Restaurar uma cópia": volta a cópia do pen drive e a página recarrega.
         Path pendrive = saida.resolve("copia-no-pendrive.json");
         noFx(() -> {
             app.ponte().escolherRestauracao = pendrive::toFile;
@@ -350,7 +322,6 @@ class ProgramaAbertoTest {
                     return;
                 }
             } catch (RuntimeException ignorado) {
-                // a página ainda não terminou de carregar
             }
             Thread.sleep(200);
         }

@@ -9,11 +9,11 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class AtualizacaoTest {
-
+    private static final Atualizacao.Resultado EM_DIA = Atualizacao.Resultado.EM_DIA;
+    private static final Atualizacao.Resultado SEM_RESPOSTA = Atualizacao.Resultado.SEM_RESPOSTA;
     private static final String DOWNLOADS = "https://github.com/exemplo/escala/releases/latest";
 
     @Test
@@ -29,29 +29,29 @@ class AtualizacaoTest {
     void entendeAUltimaReleaseDoGitHub() {
         String json = "{\"tag_name\":\"v1.2.0\",\"html_url\":\"https://github.com/exemplo/escala/releases/tag/v1.2.0\","
                 + "\"assets\":[{\"name\":\"x.exe\"}]}";
-        assertEquals(Optional.of(new Atualizacao.Nova("1.2.0", "https://github.com/exemplo/escala/releases/tag/v1.2.0")),
+        assertEquals(nova("1.2.0", "https://github.com/exemplo/escala/releases/tag/v1.2.0"),
                 Atualizacao.interpretar(json, "1.1.0", DOWNLOADS));
     }
 
     @Test
     void entendeUmJsonSimples() {
-        assertEquals(Optional.of(new Atualizacao.Nova("1.3.0", "https://exemplo.com.br/escala")),
+        assertEquals(nova("1.3.0", "https://exemplo.com.br/escala"),
                 Atualizacao.interpretar("{\"versao\":\"1.3.0\",\"pagina\":\"https://exemplo.com.br/escala\"}", "1.1.0", DOWNLOADS));
-        assertEquals(Optional.of(new Atualizacao.Nova("1.3.0", DOWNLOADS)),
+        assertEquals(nova("1.3.0", DOWNLOADS),
                 Atualizacao.interpretar("{\"versao\":\"1.3.0\"}", "1.1.0", DOWNLOADS), "sem página, usa a padrão");
     }
 
     @Test
     void naoAvisaQuandoNaoHaVersaoNova() {
-        assertEquals(Optional.empty(), Atualizacao.interpretar("{\"tag_name\":\"v1.1.0\"}", "1.1.0", DOWNLOADS));
-        assertEquals(Optional.empty(), Atualizacao.interpretar("{\"tag_name\":\"v1.0.9\"}", "1.1.0", DOWNLOADS));
+        assertEquals(EM_DIA, Atualizacao.interpretar("{\"tag_name\":\"v1.1.0\"}", "1.1.0", DOWNLOADS));
+        assertEquals(EM_DIA, Atualizacao.interpretar("{\"tag_name\":\"v1.0.9\"}", "1.1.0", DOWNLOADS));
     }
 
     @Test
     void ignoraRespostasEstranhas() {
         for (String json : new String[] {"", "lixo", "[]", "{}", "{\"tag_name\":\"nova\"}", "{\"tag_name\":{\"a\":1}}",
                 "{\"message\":\"Not Found\"}"}) {
-            assertEquals(Optional.empty(), Atualizacao.interpretar(json, "1.1.0", DOWNLOADS), json);
+            assertEquals(SEM_RESPOSTA, Atualizacao.interpretar(json, "1.1.0", DOWNLOADS), json);
         }
     }
 
@@ -59,7 +59,7 @@ class AtualizacaoTest {
     void soAbrePaginasDaInternet() {
         assertEquals(DOWNLOADS, Atualizacao.interpretar(
                 "{\"versao\":\"9.0\",\"pagina\":\"file:///C:/Windows/System32/calc.exe\"}", "1.1.0", DOWNLOADS)
-                .orElseThrow().pagina());
+                .nova().pagina());
     }
 
     @Test
@@ -73,16 +73,15 @@ class AtualizacaoTest {
         try {
             String base = "http://127.0.0.1:" + s.getAddress().getPort();
             Duration d = Duration.ofSeconds(5);
-            assertEquals(Optional.of(new Atualizacao.Nova("2.0.0", "https://exemplo.com.br/v2")),
+            assertEquals(nova("2.0.0", "https://exemplo.com.br/v2"),
                     Atualizacao.verificar(versao(base + "/nova"), d));
-            assertEquals(Optional.empty(), Atualizacao.verificar(versao(base + "/igual"), d));
-            assertEquals(Optional.empty(), Atualizacao.verificar(versao(base + "/privado"), d));
-            assertEquals(Optional.empty(), Atualizacao.verificar(versao(base + "/lixo"), d));
+            assertEquals(EM_DIA, Atualizacao.verificar(versao(base + "/igual"), d));
+            assertEquals(SEM_RESPOSTA, Atualizacao.verificar(versao(base + "/privado"), d));
+            assertEquals(SEM_RESPOSTA, Atualizacao.verificar(versao(base + "/lixo"), d));
         } finally {
             s.stop(0);
         }
-        // Sem ninguém escutando na porta: também não é erro.
-        assertEquals(Optional.empty(), Atualizacao.verificar(versao("http://127.0.0.1:9/x"), Duration.ofSeconds(2)));
+        assertEquals(SEM_RESPOSTA, Atualizacao.verificar(versao("http://127.0.0.1:9/x"), Duration.ofSeconds(2)));
     }
 
     @Test
@@ -92,6 +91,10 @@ class AtualizacaoTest {
         assertTrue(v.verificacao().toString().startsWith("https://api.github.com/repos/")
                 || System.getProperty("escala.atualizacao.url") != null, v.verificacao().toString());
         assertTrue(v.downloads().startsWith("https://github.com/"), v.downloads());
+    }
+
+    private static Atualizacao.Resultado nova(String versao, String pagina) {
+        return new Atualizacao.Resultado(Atualizacao.Situacao.NOVA, new Atualizacao.Nova(versao, pagina));
     }
 
     private static Versao versao(String url) {

@@ -21,12 +21,7 @@ import javafx.scene.control.Alert;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
-/**
- * O que o index.html enxerga como {@code window.javaApp}: gravar os dados, gerar a planilha
- * para imprimir, fazer e restaurar cópias de segurança e abrir a página da versão nova.
- */
 public final class Ponte {
-
     private static final DateTimeFormatter ARQUIVO = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     private final Stage janela;
@@ -35,21 +30,13 @@ public final class Ponte {
     private File ultimaPasta;
     private boolean avisouErroAoSalvar;
 
-    /** Pergunta onde salvar. Recebe o nome sugerido e devolve o arquivo, ou null se cancelar. */
     Function<String, File> escolherArquivo = nome -> perguntarOndeSalvar(nome, "Planilha do Excel (*.xlsx)", "*.xlsx");
-    /** Pergunta onde salvar a cópia de segurança. */
     Function<String, File> escolherCopia = nome -> perguntarOndeSalvar(nome, "Cópia do Escala 5x2 (*.json)", "*.json");
-    /** Pergunta qual cópia restaurar, ou null se cancelar. */
     Supplier<File> escolherRestauracao = this::perguntarQualRestaurar;
-    /** Abre a planilha salva no programa padrão (o Excel), para imprimir. */
     Consumer<File> abrirArquivo = this::abrirNoExcel;
-    /** Abre um endereço no navegador ou uma pasta no Explorer. */
     Consumer<URI> abrirEndereco = this::abrirNoSistema;
-    /** Mostra uma mensagem para a pessoa. */
     Consumer<String> avisar = this::mostrarAviso;
-    /** Recarrega a página com os dados do arquivo (depois de restaurar uma cópia). */
     Runnable recarregar = () -> {};
-    /** Página da versão nova, quando houver. */
     Supplier<String> paginaDaAtualizacao = () -> null;
 
     Ponte(Stage janela, Application app, Path pastaDados) {
@@ -58,9 +45,6 @@ public final class Ponte {
         this.pastaDados = pastaDados;
     }
 
-    // ------------------------------------------------------------------ dados
-
-    /** Chamado pela página a cada alteração, com tudo o que foi cadastrado. */
     public boolean salvarDados(String json) {
         try {
             Pastas.salvarDados(pastaDados, json);
@@ -74,7 +58,6 @@ public final class Ponte {
         }
     }
 
-    /** Guarda uma cópia agora, antes de a página apagar muita coisa. */
     public void copiaDeSeguranca(String motivo) {
         try {
             Pastas.copiaDeSeguranca(pastaDados, motivo);
@@ -83,7 +66,6 @@ public final class Ponte {
         }
     }
 
-    /** Salva uma cópia dos dados onde a pessoa escolher (um pen drive, por exemplo). */
     public void fazerCopia() {
         Platform.runLater(() -> {
             Path atual = pastaDados.resolve(Pastas.DADOS);
@@ -107,7 +89,6 @@ public final class Ponte {
         });
     }
 
-    /** Troca os dados atuais pelos de uma cópia escolhida pela pessoa. */
     public void restaurarCopia() {
         Platform.runLater(() -> {
             File origem = escolherRestauracao.get();
@@ -131,7 +112,6 @@ public final class Ponte {
         abrirEndereco.accept(pastaDados.toUri());
     }
 
-    /** Abre a página para baixar a versão nova. */
     public void baixarAtualizacao() {
         String pagina = paginaDaAtualizacao.get();
         if (pagina != null && (pagina.startsWith("https://") || pagina.startsWith("http://"))) {
@@ -139,9 +119,6 @@ public final class Ponte {
         }
     }
 
-    // ------------------------------------------------------------------ imprimir
-
-    /** Chamado pela página. Recebe a escala em JSON e gera a planilha para impressão. */
     public void exportar(String json) {
         DadosEscala dados;
         try {
@@ -150,7 +127,6 @@ public final class Ponte {
             avisar.accept("Não foi possível ler a escala: " + ex.getMessage());
             return;
         }
-        // Sai da chamada do JavaScript antes de abrir a janela de salvar.
         Platform.runLater(() -> salvar(dados));
     }
 
@@ -179,7 +155,6 @@ public final class Ponte {
         abrirArquivo.accept(arquivo);
     }
 
-    /** Gera num arquivo temporário e só então substitui o destino. */
     static void gravar(DadosEscala dados, Path destino) throws IOException {
         Path pasta = destino.toAbsolutePath().getParent();
         Path temp = Files.createTempFile(pasta, ".escala-", ".xlsx");
@@ -192,8 +167,6 @@ public final class Ponte {
             Files.deleteIfExists(temp);
         }
     }
-
-    // ------------------------------------------------------------------ janelas do sistema
 
     private File pastaInicial() {
         return ultimaPasta != null && ultimaPasta.isDirectory() ? ultimaPasta : Pastas.documentos().toFile();
@@ -240,7 +213,6 @@ public final class Ponte {
         });
     }
 
-    /** Arquivo ou pasta: o programa padrão do Windows. Endereço da internet: o navegador. */
     private void abrir(URI endereco) throws IOException {
         boolean web = "http".equals(endereco.getScheme()) || "https".equals(endereco.getScheme());
         if (Desktop.isDesktopSupported()) {

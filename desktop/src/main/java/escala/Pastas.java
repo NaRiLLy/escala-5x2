@@ -17,18 +17,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
-/**
- * Onde o programa guarda a página e os dados do usuário.
- *
- * <p>Os dados ficam num arquivo só, {@code escala-dados.json}: é exatamente o que a página
- * usa, gravado de uma vez a cada alteração (nunca fica pela metade). Na pasta {@code copias}
- * ficam as cópias de segurança: uma por dia, mais uma antes de cada ação que apaga muita
- * coisa, sempre as {@value #COPIAS_GUARDADAS} mais recentes.
- */
 final class Pastas {
-
     static final String PAGINA = "/escala/app/index.html";
-    /** Funcionários, horários e configurações, gravados a cada alteração. */
     static final String DADOS = "escala-dados.json";
     static final String COPIAS = "copias";
     static final int COPIAS_GUARDADAS = 30;
@@ -37,10 +27,6 @@ final class Pastas {
 
     private Pastas() {}
 
-    /**
-     * No Windows, %APPDATA%\Escala 5x2. Em outros sistemas, ~/.escala-5x2.
-     * A propriedade {@code escala.dados} troca a pasta (usada nos testes).
-     */
     static Path dados() throws IOException {
         String outra = System.getProperty("escala.dados");
         Path pasta;
@@ -55,11 +41,6 @@ final class Pastas {
         return pasta;
     }
 
-    /**
-     * Copia o index.html de dentro do programa para a pasta de dados, sempre por cima, para
-     * que uma versão nova do programa traga a página nova. Os dados salvos entram na página
-     * antes do código dela rodar, em {@code window.__dadosJava}.
-     */
     static Path pagina(Path dados) throws IOException {
         Path destino = dados.resolve("app").resolve("index.html");
         Files.createDirectories(destino.getParent());
@@ -72,7 +53,6 @@ final class Pastas {
         }
         String salvos = lerDados(dados);
         if (salvos != null) {
-            // O Gson escapa <, > e &, então o texto não fecha a tag script.
             String script = "<script>window.__dadosJava=" + new Gson().toJson(salvos) + ";</script>";
             int i = html.indexOf("</head>");
             html = i >= 0 ? html.substring(0, i) + script + html.substring(i) : script + html;
@@ -81,10 +61,6 @@ final class Pastas {
         return destino;
     }
 
-    /**
-     * Lê os dados salvos. Se o arquivo estiver estragado, ele é renomeado (para não ser
-     * sobrescrito) e o programa abre como se fosse a primeira vez; as cópias continuam lá.
-     */
     static String lerDados(Path pasta) throws IOException {
         Path arquivo = pasta.resolve(DADOS);
         if (!Files.exists(arquivo)) {
@@ -100,10 +76,6 @@ final class Pastas {
         }
     }
 
-    /**
-     * Grava os dados num arquivo temporário e troca de uma vez, para nunca deixar o arquivo
-     * pela metade. Na primeira gravação do dia, o arquivo anterior vira a cópia do dia.
-     */
     static void salvarDados(Path pasta, String json) throws IOException {
         JsonParser.parseString(json).getAsJsonObject();
         Path atual = pasta.resolve(DADOS);
@@ -118,7 +90,6 @@ final class Pastas {
         gravar(atual, json);
     }
 
-    /** Guarda uma cópia dos dados atuais agora, com o motivo no nome. Devolve o arquivo, ou null se não há dados. */
     static Path copiaDeSeguranca(Path pasta, String motivo) throws IOException {
         Path atual = pasta.resolve(DADOS);
         if (!Files.exists(atual)) {
@@ -133,12 +104,6 @@ final class Pastas {
         return copia;
     }
 
-    /**
-     * Troca os dados atuais pelos de uma cópia, guardando antes uma cópia dos atuais.
-     * Devolve quantos funcionários a cópia tem.
-     *
-     * @throws IllegalArgumentException se o arquivo não for uma cópia do Escala 5x2
-     */
     static int restaurar(Path pasta, Path copia) throws IOException {
         String json = Files.readString(copia, StandardCharsets.UTF_8);
         JsonObject o;
@@ -155,7 +120,6 @@ final class Pastas {
         return o.getAsJsonArray("emps").size();
     }
 
-    /** Mantém só as cópias mais recentes. */
     static void limparCopias(Path pasta) throws IOException {
         Path dir = pasta.resolve(COPIAS);
         if (!Files.isDirectory(dir)) {
@@ -195,7 +159,6 @@ final class Pastas {
         }
     }
 
-    /** Pasta Documentos do usuário, se existir, para sugerir onde salvar arquivos. */
     static Path documentos() {
         Path casa = Path.of(System.getProperty("user.home"));
         for (String nome : new String[] {"Documents", "Documentos"}) {

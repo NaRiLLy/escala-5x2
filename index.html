@@ -53,7 +53,7 @@ details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{paddin
 <details class="box" id="dados" hidden><summary><b>Dados e cópias de segurança</b> <span class="mut" id="dsalvo"></span></summary>
 <p>Tudo o que você cadastra é salvo sozinho neste computador a cada alteração, em <code id="dpasta"></code>. Todo dia o programa também guarda uma cópia de segurança e mantém as 30 mais recentes.</p>
 <div class="bar"><button onclick="javaApp.fazerCopia()">Salvar uma cópia em outro lugar</button><button onclick="javaApp.restaurarCopia()">Restaurar uma cópia</button><button onclick="javaApp.abrirPastaDados()">Abrir a pasta dos dados</button></div>
-<small id="dver"></small></details>
+<small><span id="dver"></span><span id="datu"></span></small></details>
 <nav><button data-t="esc" class="on">Escala</button><button data-t="fun">Funcionários</button><button data-t="hor">Horários</button><button data-t="nec">Quantos preciso?</button></nav>
 
 <section id="esc" class="on">
@@ -133,7 +133,6 @@ details{font-size:.9rem}summary{cursor:pointer}li{margin:2px 0}nav button{paddin
 </main>
 <script>
 const $=id=>document.getElementById(id);
-// Onde o campo de data não tem calendário (como no programa para Windows), a data é digitada e mostrada como dd/mm/aaaa.
 (function(){const t=document.createElement('input');t.type='date';if(t.type==='date')return;
  const P=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');if(!P||!P.get)return;
  const z=n=>String(n).padStart(2,'0');
@@ -330,13 +329,12 @@ function del(id){const e=S.emps.find(x=>x.id===id);if(!e||!confirm('Remover '+e.
 function removerTodos(){const n=S.emps.length;if(!n)return;
  if(!confirm((n===1?'Remover '+S.emps[0].nome+', o único funcionário cadastrado?':'Remover todos os '+n+' funcionários?')+(window.javaApp?' Antes, o programa guarda uma cópia de segurança.':' Isso não pode ser desfeito.')))return;
  if(window.javaApp)javaApp.copiaDeSeguranca('antes-de-remover-todos');S.emps=[];PREV=null;save();render()}
-// Funcionários de exemplo de versões antigas (ids t0, t1...), que não são cadastros de verdade.
 const teste=()=>S.emps.filter(e=>/^t\d+$/.test(e.id));
 function removerTeste(){const n=teste().length;if(!n||!confirm(n===1?'Remover o funcionário de exemplo?':'Remover os '+n+' funcionários de exemplo?'))return;
  if(window.javaApp)javaApp.copiaDeSeguranca('antes-de-remover-exemplos');S.emps=S.emps.filter(e=>!/^t\d+$/.test(e.id));PREV=null;save();render()}
 function irPara(t){document.querySelector('nav button[data-t='+t+']').click()}
-// Chamadas pelo programa para Windows.
-function ligarJava(i){$('dados').hidden=false;$('dpasta').textContent=i.pasta;$('dver').textContent='Escala 5x2, versão '+i.versao}
+function ligarJava(i){$('dados').hidden=false;$('dpasta').textContent=i.pasta;$('dver').textContent='Escala 5x2, versão '+i.versao;if(!$('datu').textContent)$('datu').textContent=' · procurando atualização…'}
+function atualizacao(r){const t={NOVA:'versão '+r.versao+' disponível',EM_DIA:'é a versão mais recente',SEM_RESPOSTA:'não foi possível procurar atualização (sem internet?)'};$('datu').textContent=' · '+(t[r.situacao]||'');if(r.situacao==='NOVA')novaVersao(r.versao,r.atual)}
 function novaVersao(v,atual){const b=$('atualizacao');b.innerHTML='<b>Há uma versão nova do programa: '+E(v)+'.</b> Você está usando a versão '+E(atual)+'. <button class="pri" onclick="javaApp.baixarAtualizacao()">Baixar a versão nova</button> <button onclick="$(\'atualizacao\').hidden=true">Agora não</button>';b.hidden=false}
 function render(){const tv=$('tn').value;$('tn').innerHTML='<option value="A">Automático</option>'+hopt('');$('tn').value=[...$('tn').options].some(o=>o.value===tv)?tv:'A';rScale();rEmp();rHor();rNec();const nt=teste().length;$('teste').hidden=!nt;if(nt)$('teste').innerHTML='<b>Ainda há '+(nt===1?'1 funcionário de exemplo cadastrado':nt+' funcionários de exemplo cadastrados')+'.</b> Eles vieram de uma versão de teste e não são pessoas de verdade. <button onclick="removerTeste()">Remover os funcionários de exemplo</button>';$('sub').textContent=S.emps.length+' funcionários · escala 5×2 de '+S.fase+' h por semana · '+N+' dias de escala (mínimo de 30)'}
 const opt=(a,all)=>(all?'<option value="">Todos</option>':'')+a.map(s=>`<option>${s}</option>`).join('');
